@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Schulordnung – Verhaltensregeln Modul 1 (v4.3)</title>
+  <!-- Tailwind for styling -->
+  <script src="https://cdn.tailwindcss.com" defer></script>
+  <!-- React 18 UMD -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js" defer></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" defer></script>
+  <!-- jsPDF for certificate & export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+  <!-- QRCode.js (tiny) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+  <style>
+    :root { --blue:#0d47a1; --card:#e3f2fd; }
+    body { background: var(--blue); }
+    .card { background:#fff; color:#111; }
+    .blue-card { background: var(--card); }
+    .band { background: var(--blue); }
+    .btn { background:#fff; }
+    .btn[disabled] { opacity:.5; cursor:not-allowed; }
+    .btn:hover { background:#f5f5f5; }
+    .qr-box { width: 200px; background:#fff; border-radius:12px; padding:10px; display:flex; align-items:center; justify-content:center; box-shadow: 0 1px 4px rgba(0,0,0,.08);}
+    .disabled-item { opacity:.5; pointer-events:none; }
+  </style>
+</head>
+<body>
+<div id="root" class="min-h-screen"></div>
+
+<script>
+(function(){
+  // Warten bis alle <script defer> geladen sind
+  function ready(fn){ if(document.readyState!=="loading"){ fn(); } else { document.addEventListener("DOMContentLoaded", fn);} }
+
+  ready(function(){
+    const { useEffect, useMemo, useState } = React;
+
+    // ==== CONFIG ====
+    const CONFIG = {
+      title: "Schulordnung – Verhaltensregeln Modul 1",
+      subtitle: "Lies jede Folie, höre sie an und bestehe die Hauptprüfung (≥ 75%).",
+      locale: "de-DE",
+      adminCode: "1904",
+      passThresholdPct: 75,
+      // QR verweist weiterhin auf OneDrive; App bitte auf Vercel hosten
+      qrTarget: "https://asrschulekoeln-my.sharepoint.com/:u:/g/personal/b_olgun_asr_schule_koeln/EVe8m-3G1ApCp8vVgrZqGoMBJgPZaKiFznQkPTI3yK1GDg?e=hbT43C",
+      slides: [
+        { title: "Willkommen zu Modul 1 – Schulordnung & Verhaltensregeln", isIntro: true,
+          body: `Willkommen! In diesem Modul lernst du die wichtigsten Regeln unserer Schule kennen.
+
+So funktioniert es:
+1) Lies jede Folie aufmerksam.
+2) Tippe auf 🔊 Vorlesen und höre den Text bis zum Ende an.
+3) Beantworte die Zwischenfragen richtig.
+4) Bestehe die Hauptprüfung am Ende mit mindestens 75 %.
+
+Wenn du nicht bestehst, startest du das Modul erneut – mit neuen Fragen- und Antwortvarianten. Viel Erfolg!` },
+        { title:"Geltung & Gehorsam", body:"Die Schulordnung gilt für ASR und HHG auf dem gesamten Schulgelände. Anweisungen des pädagogischen Personals sind verbindlich." },
+        { title:"Unterrichtsbeginn", body:"Mit dem Schellen gehst du direkt in den Klassenraum und legst Material bereit – auch ohne Lehrkraft im Raum." },
+        { title:"Fahrrad & E-Roller", body:"Fahrräder/Mopeds/E-Roller werden im ausgewiesenen Bereich abgestellt und auf dem Hof nur geschoben. Aufenthalt am Fahrradparkplatz ist in Pausen/Unterrichtszeit verboten." },
+        { title:"Fahrzeuge & Parken", body:"Das Schulgelände wird während der Unterrichtszeit nicht befahren; Parken ist verboten. Ausnahmen nur mit Genehmigung." },
+        { title:"Vertretungsregel", body:"Ist 5 Minuten nach Beginn keine Lehrkraft da, fragt NUR Klassen-/Kurssprecher*in nach der Vertretung." },
+        { title:"Verlassen des Geländes", body:"Unter-/Mittelstufe darf das Gelände während der Unterrichtszeit nur mit Genehmigung verlassen. Bei Krankheit: Abmeldung bei der Lehrkraft, Elterninfo + Abholung/Unterschrift." },
+        { title:"Pausenbereiche", body:"Große Pausen: Aufenthalt der Unter-/Mittelstufe im Erdgeschoss (außer NW-Bereich/Musik). Flure oben sind tabu; Türen werden abgeschlossen." },
+        { title:"Sicherheit im Gebäude", body:"Vordächer nicht betreten. Nichts in Fluren/Treppenhäusern ablegen. Kein Laufen, Klettern, Ballspielen im Gebäude." },
+        { title:"Rauch- & Vape-Verbot", body:"Im gesamten Gebäude herrscht Rauchverbot; auch E-Zigaretten sind verboten. Bei Verstoß: Ausweis zeigen, Ordnungsmaßnahme möglich." },
+        { title:"Unterrichtsverhalten & Kleidung", body:"Unterrichte störungsfrei: nicht essen/kein Kaugummi; Kopfbedeckung nur mit genehmigtem Grund; Kleidung angemessen (keine bauchfrei, Badeschlappen, Jogginghosen etc.)." },
+        { title:"Handyregel", body:"Handys/Elektronik im Gebäude ausgeschaltet und nicht sichtbar. Sicht-/Hörbarkeit ⇒ Einzug. Keine Haftung bei Diebstahl/Verlust." },
+        { title:"Gefährliche Gegenstände", body:"Mitbringen gefährlicher Gegenstände (auch Feuerwerk) ist verboten – werden eingezogen." },
+        { title:"Kontrollen bei Verdacht", body:"Bei begründetem Verdacht dürfen Taschen/Kleidung in Anwesenheit einer zweiten Lehrperson durchsucht werden; verbotene Gegenstände werden abgenommen." },
+        { title:"Raumordnung & Ordnungsdienst", body:"Lehrkräfte schließen als Letzte; ordentlicher Zustand (Fenster/Licht/Müll/Stühle). Ordnungsdienst sorgt für Sauberkeit. SuS ohne Unterricht verlassen das Gelände (außer Mensa/AWO)." },
+        { title:"Sportkleidung", body:"Sport nur mit fachgerechter Kleidung und Hallenschuhen mit hellen, nicht abfärbenden Sohlen (nicht draußen getragen)." },
+        { title:"Eigentum & Schäden", body:"Räume/Inventar pfleglich behandeln. Schäden/Verluste werden von Verursachenden ersetzt; Beschmierungen sind zu beseitigen." },
+        { title:"Sauberkeit & Abfall", body:"Arbeitsplatz sauber halten, Abfall in Behälter, Klassen reinigen zugewiesene Bereiche. Spucken ist überall verboten." },
+        { title:"Besucher", body:"Besucher melden sich im Sekretariat/Hausmeisterloge an; Aufenthalt auf Pausenhöfen/Außengelände ist nicht gestattet (Hausrecht)." }
+      ],
+      checkpoints: [
+        { afterSlide: 2, questions: [
+          { id:"cp1", variants:[
+            { q:"Was machst du beim Schellen?", choices:["Auf dem Hof bleiben","Direkt in den Raum und Material bereitlegen","Erst in die Mensa"], correct:1 },
+            { q:"Wie verhältst du dich, wenn die Klingel ertönt?", choices:["Weiterplaudern","Zum Klassenraum gehen und vorbereiten","Zur Mensa laufen"], correct:1 },
+            { q:"Was ist beim Start der Stunde zu tun?", choices:["Am Fahrradplatz warten","Klassenraum aufsuchen, Material bereitlegen","Auf den Lehrer warten"], correct:1 }
+          ]}
+        ]},
+        { afterSlide: 6, questions: [
+          { id:"cp2", variants:[
+            { q:"Darfst du als 8. Klässler*in das Gelände in der Stunde ohne Erlaubnis verlassen?", choices:["Ja","Nein","Nur mit Freund*in"], correct:1 },
+            { q:"Unter-/Mittelstufe: Gelände während der Stunde verlassen – erlaubt?", choices:["Ja, jederzeit","Nur mit Genehmigung","Mit Unterschrift der Freunde"], correct:1 },
+            { q:"Regel zum Verlassen des Schulgeländes:", choices:["Jederzeit erlaubt","Nur nach Genehmigung / Abmeldung","Nie erlaubt"], correct:1 }
+          ]}
+        ]},
+        { afterSlide: 10, questions: [
+          { id:"cp3", variants:[
+            { q:"Wie ist die Handyregel im Gebäude?", choices:["Immer lautlos auf dem Tisch","Ausgeschaltet und nicht sichtbar","Nur in Pausen erlaubt"], correct:1 },
+            { q:"Was gilt für Handys im Gebäude?", choices:["Auf dem Tisch okay","Muss ausgeschaltet & unsichtbar sein","In Fluren erlaubt"], correct:1 },
+            { q:"Vorschrift zum Handygebrauch:", choices:["Lautlos reicht","Aus & nicht sichtbar","Nur im Unterricht verboten"], correct:1 }
+          ]}
+        ]}
+      ],
+      finalExamPools: [
+        { id:"f1", variants:[
+          { question:"Wer darf Weisungen auf dem Gelände erteilen?", choices:["Nur die Klassenleitung","Pädagogisches Personal beider Schulformen","Hausmeister ausschließlich"], correctIndex:1 },
+          { question:"Wessen Anweisungen sind auf dem Schulgelände verbindlich?", choices:["Nur Direktor","Pädagogisches Personal (ASR/HHG)","Elternvertreter"], correctIndex:1 }
+        ]},
+        { id:"f2", variants:[
+          { question:"Was gilt am Fahrradparkplatz während der Pausen?", choices:["Freier Aufenthalt","Nur Abstellen, Aufenthalt verboten","Ballspielen erlaubt"], correctIndex:1 },
+          { question:"Darfst du dich in der Pause am Fahrradbereich aufhalten?", choices:["Ja, das ist ein Treffpunkt","Nein, Aufenthalt ist untersagt","Nur zum Ballspielen"], correctIndex:1 }
+        ]},
+        { id:"f3", variants:[
+          { question:"Wie wird bei fehlender Lehrkraft vorgegangen?", choices:["Alle gehen suchen","Klassensprecher*in fragt nach Vertretung","Klasse geht nach Hause"], correctIndex:1 },
+          { question:"5 Minuten nach Beginn ist niemand da. Was tust du?", choices:["Nach Hause gehen","Sprecher*in informiert Sekretariat/Leitung","Alle ins Lehrerzimmer"], correctIndex:1 }
+        ]},
+        { id:"f4", variants:[
+          { question:"Wo dürfen Unter-/Mittelstufe sich in den großen Pausen aufhalten?", choices:["In allen Stockwerken","Erdgeschoss (außer NW/Musik)","Nur auf den Vordächern"], correctIndex:1 },
+          { question:"Welche Bereiche sind in der großen Pause erlaubt?", choices:["Nur Treppenhaus","Erdgeschoss (außer NW/Musik)","Obergeschoss"], correctIndex:1 }
+        ]},
+        { id:"f5", variants:[
+          { question:"Was passiert bei sicht-/hörbarem Handy?", choices:["Nichts","Es wird eingezogen","Nur Verwarnung"], correctIndex:1 },
+          { question:"Dein Handy klingelt im Unterricht. Folge?", choices:["Erlaubt, wenn leise","Einzug des Geräts","Nur Hinweis"], correctIndex:1 }
+        ]},
+        { id:"f6", variants:[
+          { question:"Welche Kleidung ist im Unterricht zulässig?", choices:["Bauchfrei und Badeschlappen","Angemessene Kleidung; Ausnahmen nur genehmigt","Jogginghose immer erlaubt"], correctIndex:1 },
+          { question:"Wie sollst du dich im Unterricht kleiden?", choices:["Angemessen; Sonderfälle genehmigen lassen","Alles erlaubt","Nur Schuluniform"], correctIndex:0 }
+        ]},
+        { id:"f7", variants:[
+          { question:"Dürfen Lehrkräfte Taschen kontrollieren?", choices:["Nein, niemals","Ja, bei Verdacht und mit zweiter Lehrperson","Nur die Polizei"], correctIndex:1 },
+          { question:"Bei begründetem Verdacht: Was ist erlaubt?", choices:["Durchsuchung mit zweiter Lehrperson","Keine Maßnahmen","Nur Polizei darf handeln"], correctIndex:0 }
+        ]},
+        { id:"f8", variants:[
+          { question:"Was gilt für Schäden an Schuleigentum?", choices:["Zahlt die Schule","Es gibt keine Folgen","Verursachende ersetzen den Schaden"], correctIndex:2 },
+          { question:"Ein Schaden entsteht. Wer haftet?", choices:["Immer die Schule","Die Verursachenden","Niemand"], correctIndex:1 }
+        ]},
+        { id:"f9", variants:[
+          { question:"Wie müssen Hallenschuhe sein?", choices:["Beliebige Straßenschuhe","Helle, nicht abfärbenden Sohlen","Dunkle Profilsohlen"], correctIndex:1 },
+          { question:"Welche Schuhe sind in der Halle vorgeschrieben?", choices:["Hallenschuhe mit hellen, nicht abfärbenden Sohlen","Schwarze Turnschuhe","Straßenschuhe"], correctIndex:0 }
+        ]},
+        { id:"f10", variants:[
+          { question:"Wie gehen Besucher vor?", choices:["Direkt auf den Pausenhof","Anmeldung im Sekretariat/Hausmeisterloge","Ohne Anmeldung frei bewegen"], correctIndex:1 },
+          { question:"Was müssen Besucher zuerst tun?", choices:["Zum Pausenhof gehen","Sich im Sekretariat anmelden","Sofort ins Gebäude gehen"], correctIndex:1 }
+        ]}
+      ]
+    };
+
+    // ==== Utils ====
+    const shuffle = (arr)=>{ const a=arr.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]];} return a; };
+    const shuffleChoices = (choices, correctIndex)=>{
+      const map = choices.map((c,i)=>({c,i}));
+      const sh = shuffle(map);
+      const idx = sh.findIndex(x=>x.i===correctIndex);
+      return { choices: sh.map(x=>x.c), correctIndex: idx };
+    };
+
+    // ==== CSV Export ====
+    function exportCsv(records){
+      const rows=Array.isArray(records)?records:[];
+      const header=["timestamp","name","class","correct","total","pct","durationSec"];
+      const lines=[header.join(",")];
+      for(const r of rows){
+        const vals=[r.timestamp,r.name,r.class,r.correct,r.total,r.pct,r.durationSec];
+        lines.push(vals.map(v=>{const s=String(v??""); return /[\",\\n]/.test(s)? '"'+s.replace(/\"/g,'""')+'"' : s;}).join(","));
+      }
+      const blob = new Blob([lines.join("\n")],{type:"text/csv;charset=utf-8;"});
+      const url = URL.createObjectURL(blob);
+      const a=document.createElement("a"); a.href=url; a.download="schulordnung_ergebnisse.csv"; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // ==== Results PDF Export ====
+    function exportResultsPdf(records){
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ unit: "pt", format: "a4" }); // Hochformat A4
+      const W = 595, H = 842;
+      const marginX = 40, marginY = 50;
+      let y = marginY;
+
+      // Kopfzeile
+      doc.setFillColor(13,71,161); doc.rect(0,0,W,70,"F");
+      doc.setTextColor(255,255,255); doc.setFont("helvetica","bold"); doc.setFontSize(16);
+      doc.text("Schulordnung – Ergebnisse", W/2, 45, { align: "center" });
+
+      // Meta
+      doc.setTextColor(0,0,0); doc.setFontSize(10); doc.setFont("helvetica","normal");
+      doc.text(`Export: ${new Date().toLocaleString('de-DE')}`, marginX, 85);
+      y = 105;
+
+      const rows = Array.isArray(records) ? records : [];
+      if(rows.length === 0){
+        doc.setFontSize(12);
+        doc.text("Keine Ergebnisse vorhanden.", marginX, y);
+        doc.save("schulordnung_ergebnisse.pdf");
+        return;
+      }
+
+      // Spalten-Layout
+      const cols = [
+        { key:"timestamp", label:"Zeit", w: 120 },
+        { key:"name",      label:"Name", w: 140 },
+        { key:"class",     label:"Klasse", w: 70 },
+        { key:"correct",   label:"Richtig", w: 55 },
+        { key:"total",     label:"Gesamt", w: 55 },
+        { key:"pct",       label:"%", w: 45 },
+        { key:"durationSec", label:"Dauer (s)", w: 70 },
+      ];
+      const headerH = 22, rowH = 18;
+      const tableX = marginX;
+
+      function drawHeader(){
+        doc.setFont("helvetica","bold"); doc.setFontSize(10);
+        let x = tableX;
+        cols.forEach(c=>{
+          doc.setFillColor(227,242,253); // hellblau
+          doc.rect(x, y, c.w, headerH, "F");
+          doc.setTextColor(0,0,0);
+          doc.text(c.label, x+4, y+headerH-7);
+          x += c.w;
+        });
+        y += headerH;
+      }
+
+      function maybeBreak(){
+        if(y + rowH + 40 > H){
+          doc.addPage();
+          y = marginY;
+          drawHeader();
+        }
+      }
+
+      drawHeader();
+
+      // Zeilen
+      doc.setFont("helvetica","normal"); doc.setFontSize(10);
+      let sumPct = 0;
+      rows.forEach(r=>{
+        maybeBreak();
+        let x = tableX;
+        const cells = [
+          new Date(r.timestamp).toLocaleString('de-DE'),
+          String(r.name || ""),
+          String(r.class || ""),
+          String(r.correct ?? ""),
+          String(r.total ?? ""),
+          String(r.pct ?? ""),
+          String(r.durationSec ?? "")
+        ];
+        cells.forEach((val, i)=>{
+          const c = cols[i];
+          doc.text(String(val), x+4, y+rowH-6);
+          doc.setDrawColor(230); doc.rect(x, y, c.w, rowH); // dünne Rahmen
+          x += c.w;
+        });
+        y += rowH;
+        if(typeof r.pct === "number") sumPct += r.pct;
+      });
+
+      // Zusammenfassung
+      maybeBreak();
+      const avgPct = Math.round(sumPct / rows.length);
+      const passedCount = rows.filter(r => (r.pct ?? 0) >= (CONFIG.passThresholdPct||75)).length;
+
+      y += 10;
+      doc.setFont("helvetica","bold"); doc.setFontSize(11);
+      doc.text("Zusammenfassung", tableX, y); y += 6;
+      doc.setFont("helvetica","normal"); doc.setFontSize(10);
+      doc.text(`Versuche insgesamt: ${rows.length}`, tableX, y); y += 14;
+      doc.text(`Durchschnitt: ${isFinite(avgPct) ? avgPct : 0}%`, tableX, y); y += 14;
+      doc.text(`Bestanden (≥ ${CONFIG.passThresholdPct}%): ${passedCount}`, tableX, y);
+
+      doc.save("schulordnung_ergebnisse.pdf");
+    }
+
+    // ==== Certificate ====
+    async function generateCertificate({ name, klass, pct, dateStr }){
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ unit:"pt", format:"a4" });
+      const W=595,H=842;
+      doc.setFillColor(13,71,161); doc.rect(0,0,W,110,"F");
+      doc.setDrawColor(13,71,161); doc.setLineWidth(2); doc.roundedRect(24,24,W-48,H-48,12,12);
+      doc.setFont("helvetica","bold"); doc.setTextColor(255,255,255); doc.setFontSize(18);
+      doc.text("Zertifikat – Schulordnung erfolgreich bestanden", W/2, 45, {align:"center"});
+      doc.setFontSize(12); doc.text("Albert-Schweitzer-Realschule / HHG Köln-Ostheim", W/2, 75, {align:"center"});
+      doc.setFillColor(255,255,255); doc.rect(48,130,W-96,H-200,"F");
+      doc.setTextColor(0,0,0); doc.setFont("helvetica","bold"); doc.setFontSize(22); doc.text("Herzlichen Glückwunsch!", W/2, 180, {align:"center"});
+      doc.setFont("helvetica","normal"); doc.setFontSize(12);
+      const t = ["Hiermit wird bestätigt, dass",` ${name||"________________"} (Klasse: ${klass||"____"})`,"das Modul „Schulordnung – Verhaltensregeln Modul 1“ erfolgreich abgeschlossen hat."].join("\n");
+      doc.text(t, W/2, 215, {align:"center"});
+      doc.setFont("helvetica","bold"); doc.setFontSize(40); doc.setTextColor(25,118,210); doc.text(`${pct}%`, W/2, 285, {align:"center"});
+      doc.setFont("helvetica","normal"); doc.setTextColor(0,0,0); doc.setFontSize(12); doc.text(`Datum: ${dateStr}`, W/2, 315, {align:"center"});
+      doc.setTextColor(13,71,161); doc.setFont("helvetica","bold"); doc.setFontSize(50); doc.text("ASR / HHG", W/2, 640, {align:"center"});
+      doc.save("Zertifikat_Schulordnung.pdf");
+    }
+
+    // ==== App ====
+    function App(){
+      const [idx,setIdx] = React.useState(0);
+      const [name,setName] = React.useState("");
+      const [klass,setKlass] = React.useState("");
+      const [admin,setAdmin] = React.useState(false);
+      const [showAdminInput,setShowAdminInput] = React.useState(true); // statt e.target.remove()
+      const [listened,setListened] = React.useState({});
+      const [mode,setMode] = React.useState("slides"); // slides | checkpoint | final | result
+      const [cpAns,setCpAns] = React.useState({});
+      const [answers,setAnswers] = React.useState({});
+      const [records,setRecords] = React.useState([]);
+      const [startedAt,setStartedAt] = React.useState(()=>Date.now());
+
+      // FINAL-QUIZ: stabil im State + Score speichern
+      const [quiz, setQuiz] = React.useState([]);              // Fragen der Hauptprüfung
+      const [lastScore, setLastScore] = React.useState(null);  // Ergebnis der letzten Abgabe
+
+      const slides = CONFIG.slides;
+      const totalSlides = slides.length;
+      const isIntro = !!slides[idx]?.isIntro;
+
+      // QR einmal auf der Intro-Folie rendern
+      useEffect(()=>{
+        if(!isIntro) return;
+        const el = document.getElementById("qrTarget");
+        if(el && !el.dataset.done){
+          el.innerHTML = "";
+          new QRCode(el, { text: CONFIG.qrTarget, width: 180, height: 180, correctLevel: QRCode.CorrectLevel.M });
+          el.dataset.done = "1";
+        }
+      }, [isIntro]);
+
+      function speakCurrent(){
+        if(!slides[idx]) return;
+        const s = slides[idx];
+        setListened(l=>({...l,[idx]:false}));
+        if(!("speechSynthesis" in window)){
+          // Fallback: Ohne TTS direkt freigeben
+          setListened(l=>({...l,[idx]:true}));
+          alert("Vorlesen wird von diesem Browser nicht unterstützt. Du kannst fortfahren.");
+          return;
+        }
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(((s.title||"") + ". " + (s.body||"")).trim());
+        u.lang = CONFIG.locale;
+        u.onend = ()=> setListened(l=>({...l,[idx]:true}));
+        window.speechSynthesis.speak(u);
+      }
+
+      function canProceed(){
+        if(admin || isIntro) return true;
+        return !!listened[idx];
+      }
+
+      const cpConfig = CONFIG.checkpoints.find(c=>c.afterSlide === idx);
+      const activeCp = React.useMemo(()=>{
+        if(!cpConfig) return null;
+        const qs = cpConfig.questions.map(q=>{
+          const v = q.variants[Math.floor(Math.random()*q.variants.length)];
+          const sh = shuffleChoices(v.choices, v.correct);
+          return { id:q.id, q:v.q, choices: sh.choices, correctIndex: sh.correctIndex };
+        });
+        return { questions: qs };
+      }, [idx]);
+
+      function answerCp(qid, ci){ setCpAns(a=>({...a,[qid]:ci})); }
+      function cpPassed(){ if(!activeCp) return true; return activeCp.questions.every(q=> cpAns[q.id]===q.correctIndex ); }
+      function submitCp(){
+        if(cpPassed()){
+          setMode("slides");
+          const next = Math.min(idx+1, totalSlides-1);
+          setIdx(next);
+        } else {
+          alert("Nicht alle Antworten korrekt. Bitte korrigieren.");
+        }
+      }
+
+      // Final-Quiz aufbauen (einmalig beim Öffnen)
+      function buildFinalQuiz(){
+        const qs = CONFIG.finalExamPools.map(pool=>{
+          const v = pool.variants[Math.floor(Math.random()*pool.variants.length)];
+          const sh = shuffleChoices(v.choices, v.correctIndex);
+          return { id: pool.id, question: v.question, choices: sh.choices, correctIndex: sh.correctIndex };
+        });
+        return shuffle(qs);
+      }
+
+      function openFinal(){
+        if(!name || !klass){ alert("Bitte Name und Klasse eintragen."); return; }
+        setQuiz(buildFinalQuiz());
+        setAnswers({});        // Antworten der Finalprüfung zurücksetzen
+        setLastScore(null);    // altes Ergebnis verwerfen
+        setMode("final");
+      }
+
+      function selectAnswer(qid, ci){ setAnswers(a=>({...a,[qid]:ci})); }
+
+      function computeScore(){
+        let correct=0;
+        for(const q of quiz){ if(answers[q.id]===q.correctIndex) correct++; }
+        const pct = Math.round((correct/Math.max(1,quiz.length))*100);
+        return { correct, total: quiz.length, pct };
+      }
+
+      function finishQuiz(){
+        const end=Date.now();
+        const s=computeScore();
+        setLastScore(s);
+        const rec={ timestamp:new Date(end).toISOString(), name, class:klass, correct:s.correct, total:s.total, pct:s.pct, durationSec:Math.round((end-startedAt)/1000) };
+        setRecords(r=>[...r,rec]);
+        setMode("result");
+      }
+
+      function hardRestart(){
+        setIdx(0); setAnswers({}); setCpAns({}); setListened({}); setMode("slides"); setStartedAt(Date.now());
+        window.speechSynthesis?.cancel?.();
+        setShowAdminInput(true);
+        setAdmin(false);
+        setQuiz([]); setLastScore(null);
+      }
+      function exportResults(){ exportCsv(records); }
+      function exportResultsAsPdf(){ exportResultsPdf(records); }
+
+      function goNext(){
+        if(!isIntro){
+          if(!canProceed()){ alert("Bitte den Text vollständig anhören (🔊 Vorlesen)."); return; }
+          if(activeCp && !admin){ setMode("checkpoint"); return; }
+        }
+        if(idx >= totalSlides-1){ openFinal(); return; }
+        setMode("slides");
+        setIdx(idx+1);
+      }
+      function goPrev(){ if(idx>0 && mode==="slides") setIdx(idx-1); }
+
+      // UI
+      return (
+        React.createElement("div",{className:"min-h-screen"},
+          // Header
+          React.createElement("div",{className:"band text-white"},
+            React.createElement("div",{className:"max-w-5xl mx-auto px-4 py-5 grid grid-cols-1 sm:grid-cols-3 gap-4 items-end"},
+              React.createElement("div",{className:"sm:col-span-2"},
+                React.createElement("h1",{className:"text-2xl sm:text-3xl font-extrabold tracking-tight"}, CONFIG.title),
+                React.createElement("p",{className:"text-sm text-blue-100 mt-1"}, CONFIG.subtitle)
+              ),
+              React.createElement("div",{className:"justify-self-end flex items-center gap-2 bg-white text-gray-800 px-3 py-2 rounded-xl shadow"},
+                React.createElement("input",{className:"border rounded-lg px-2 py-1 text-sm", placeholder:"Name", value:name, onChange:e=>setName(e.target.value)}),
+                React.createElement("input",{className:"border rounded-lg px-2 py-1 text-sm w-24", placeholder:"Klasse", value:klass, onChange:e=>setKlass(e.target.value)})
+              )
+            )
+          ),
+          // Main
+          React.createElement("main",{className:"max-w-5xl mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-5 gap-6"},
+            // Sidebar
+            React.createElement("aside",{className:"lg:col-span-2"},
+              React.createElement("div",{className:"card rounded-2xl shadow p-4"},
+                React.createElement("h2",{className:"font-semibold mb-3"}, admin ? "Inhalt (Admin)" : "Inhalt (gesperrt)"),
+                React.createElement("ol",{className:"space-y-1"},
+                  CONFIG.slides.map((s,i)=>
+                    React.createElement("li",{key:i},
+                      React.createElement("button",{
+                        className: "w-full text-left px-3 py-2 rounded-lg transition "+
+                          ((mode==="slides"&&idx===i)?"bg-blue-50 border border-blue-200":"hover:bg-gray-50")+
+                          (!admin?" disabled-item":""),
+                        onClick:()=>{ if(admin){ setMode("slides"); setIdx(i); window.speechSynthesis?.cancel?.(); } },
+                        disabled: !admin,
+                        title: !admin ? "Navigation nur für Lehrkräfte (Admin-Code erforderlich)" : "Öffnen"
+                      },
+                        React.createElement("span",{className:"text-xs uppercase tracking-wide text-gray-500"},"Folie ", i+1),
+                        React.createElement("div",{className:"font-medium"}, s.title)
+                      )
+                    )
+                  ),
+                  React.createElement("li",{className:"pt-2 border-t"},
+                    React.createElement("button",{
+                      className:"w-full text-left px-3 py-2 rounded-lg transition "+((mode==="final"||mode==="result")?"bg-green-50 border border-green-200":"hover:bg-gray-50"),
+                      onClick:()=>{ if(admin){ openFinal(); } else { alert("Die Prüfung öffnet nach der letzten Folie automatisch."); } }
+                    },
+                      React.createElement("span",{className:"text-xs uppercase tracking-wide text-gray-500"},"Prüfung"),
+                      React.createElement("div",{className:"font-medium"},"Hauptprüfung")
+                    )
+                  )
+                )
+              )
+            ),
+            // Content
+            React.createElement("section",{className:"lg:col-span-3"},
+              React.createElement("div",{className:"blue-card rounded-2xl shadow p-6"},
+                // Intro
+                isIntro && mode==="slides" && React.createElement("div",{className:"flex items-start justify-between mb-4"},
+                  React.createElement("div",null,
+                    React.createElement("div",{className:"text-sm text-gray-700 mb-2"},"Folie ", idx+1, " von ", totalSlides),
+                    React.createElement("h2",{className:"text-2xl font-bold mb-3 text-gray-900"}, CONFIG.slides[idx].title),
+                    React.createElement("p",{className:"leading-relaxed text-gray-900 whitespace-pre-line"}, CONFIG.slides[idx].body)
+                  ),
+                  React.createElement("div",{className:"flex flex-col items-end gap-2"},
+                    React.createElement("div",{className:"qr-box"}, React.createElement("div",{id:"qrTarget", style:{width:"180px",height:"180px"}})),
+                    (!admin && showAdminInput) && React.createElement("input",{type:"password", placeholder:"Admin-Code",
+                      className:"mt-1 px-2 py-1 rounded border text-sm w-[110px]",
+                      onChange:(e)=>{
+                        if(e.target.value===CONFIG.adminCode){
+                          setAdmin(true);
+                          setShowAdminInput(false);
+                          alert("Admin aktiviert");
+                        }
+                      }
+                    })
+                  )
+                ),
+                // Slide
+                !isIntro && mode==="slides" && React.createElement("article",null,
+                  React.createElement("div",{className:"text-sm text-gray-700 mb-2"},"Folie ", idx+1, " von ", totalSlides),
+                  React.createElement("h2",{className:"text-2xl font-bold mb-3 text-gray-900"}, CONFIG.slides[idx].title),
+                  React.createElement("p",{className:"leading-relaxed text-gray-900 whitespace-pre-line"}, CONFIG.slides[idx].body)
+                ),
+                // Checkpoint
+                mode==="checkpoint" && React.createElement("div",{className:"mt-2"},
+                  React.createElement("h3",{className:"text-xl font-bold mb-3 text-gray-900"},"Zwischenfragen"),
+                  activeCp && activeCp.questions.map((q,i)=>
+                    React.createElement("div",{key:q.id, className:"border rounded-2xl p-4 mb-4 bg-white"},
+                      React.createElement("div",{className:"text-sm text-gray-500 mb-1"},"Frage ", i+1),
+                      React.createElement("h4",{className:"font-semibold mb-3"}, q.q),
+                      React.createElement("ul",{className:"space-y-2"},
+                        q.choices.map((c,ci)=>
+                          React.createElement("li",{key:ci},
+                            React.createElement("label",{className:"flex items-start gap-2 p-2 rounded-xl cursor-pointer border transition "+
+                              ((cpAns[q.id]===ci)?"border-blue-300 bg-blue-50":"hover:bg-gray-50")},
+                              React.createElement("input",{type:"radio", name:q.id, className:"mt-1", checked: cpAns[q.id]===ci, onChange:()=>answerCp(q.id, ci)}),
+                              React.createElement("span",null,c)
+                            )
+                          )
+                        )
+                      )
+                    )
+                  ),
+                  React.createElement("button",{className:"px-4 py-2 rounded-xl shadow-sm border bg-white hover:bg-gray-50", onClick: submitCp},"✅ Checkpoint prüfen")
+                ),
+                // Final
+                mode==="final" && React.createElement("div",null,
+                  React.createElement("h3",{className:"text-xl font-bold mb-3 text-gray-900"},"Hauptprüfung"),
+                  quiz.map((q,qi)=>
+                    React.createElement("div",{key:q.id, className:"border rounded-2xl p-4 mb-4 bg-white"},
+                      React.createElement("div",{className:"text-sm text-gray-500 mb-1"},"Frage ", qi+1),
+                      React.createElement("h4",{className:"font-semibold mb-3"}, q.question),
+                      React.createElement("ul",{className:"space-y-2"},
+                        q.choices.map((c,ci)=>
+                          React.createElement("li",{key:ci},
+                            React.createElement("label",{className:"flex items-start gap-2 p-2 rounded-xl cursor-pointer border transition "+
+                              ((answers[q.id]===ci)?"border-blue-300 bg-blue-50":"hover:bg-gray-50")},
+                              React.createElement("input",{type:"radio", name:q.id, className:"mt-1", checked: answers[q.id]===ci, onChange:()=>selectAnswer(q.id, ci)}),
+                              React.createElement("span",null,c)
+                            )
+                          )
+                        )
+                      )
+                    )
+                  ),
+                  React.createElement("button",{className:"px-4 py-2 rounded-xl shadow-sm border bg-white hover:bg-gray-50", onClick: finishQuiz},"✅ Prüfung abgeben")
+                ),
+                // Result
+                mode==="result" && (()=>{
+                  const s = lastScore ?? {correct:0,total:0,pct:0};
+                  const passed = s.pct >= CONFIG.passThresholdPct;
+                  return React.createElement("div",{className:"text-center"},
+                    React.createElement("h3",{className:"text-2xl font-bold mb-2"},"Auswertung"),
+                    React.createElement("p",{className:"mb-4"},"Richtig: ", React.createElement("strong",null,s.correct)," von ", s.total, " – Ergebnis: ", React.createElement("strong",null, s.pct+"%")),
+                    React.createElement("div",{className:"inline-block px-4 py-2 rounded-xl text-white font-semibold "+(passed?"bg-green-600":"bg-red-600")},
+                      passed? "Bestanden 🎉" : ("Nicht bestanden – Schwelle: "+CONFIG.passThresholdPct+"%")
+                    ),
+                    React.createElement("div",{className:"mt-4 flex gap-2 justify-center"},
+                      passed && React.createElement("button",{className:"px-4 py-2 rounded-xl shadow-sm border bg-white hover:bg-gray-50",
+                        onClick:()=>generateCertificate({ name, klass, pct:s.pct, dateStr: new Date().toLocaleDateString('de-DE') })},"🎓 Zertifikat herunterladen"),
+                      React.createElement("button",{className:"px-4 py-2 rounded-xl shadow-sm border bg-white hover:bg-gray-50", onClick: exportResults},"⬇️ Ergebnisse als CSV"),
+                      React.createElement("button",{className:"px-4 py-2 rounded-xl shadow-sm border bg-white hover:bg-gray-50", onClick: exportResultsAsPdf},"⬇️ Ergebnisse als PDF")
+                    ),
+                    !passed && React.createElement("div",{className:"mt-6"},
+                      React.createElement("p",{className:"text-sm text-gray-700 mb-2"},"Du hast die Bestehensgrenze nicht erreicht. Der Kurs beginnt nun von vorn."),
+                      React.createElement("button",{className:"px-4 py-2 rounded-xl shadow-sm border bg-white hover:bg-gray-50", onClick: hardRestart},"🔁 Kurs neu starten")
+                    )
+                  );
+                })(),
+                // Controls
+                React.createElement("div",{className:"mt-6 flex flex-wrap items-center gap-2"},
+                  React.createElement("button",{className:"px-4 py-2 rounded-xl shadow-sm border btn", onClick: goPrev, disabled: idx===0 || mode!=="slides"},"◀ Zurück"),
+                  mode==="slides" && React.createElement("div",{className:"flex items-center gap-2"},
+                    React.createElement("button",{className:"px-4 py-2 rounded-xl shadow-sm border btn", onClick: speakCurrent},"🔊 Vorlesen"),
+                    React.createElement("button",{className:"px-4 py-2 rounded-xl shadow-sm border btn", onClick: ()=>window.speechSynthesis?.pause?.()},"⏸ Pause"),
+                    React.createElement("button",{className:"px-4 py-2 rounded-xl shadow-sm border btn", onClick: ()=>window.speechSynthesis?.cancel?.()},"⏹ Stop")
+                  ),
+                  React.createElement("button",{className:"ml-auto px-4 py-2 rounded-xl shadow-sm border btn",
+                    onClick: goNext, disabled: !admin && !isIntro && !listened[idx]},"Weiter ▶")
+                )
+              )
+            )
+          )
+        )
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(React.createElement(App));
+  });
+})();
+</script>
+</body>
+</html>
